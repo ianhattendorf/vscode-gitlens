@@ -1,3 +1,4 @@
+import type { AgentSessionStatus } from '../../agents/provider.js';
 import type { IntegrationDescriptor } from '../../constants.integrations.js';
 import type { Source } from '../../constants.telemetry.js';
 import type { WalkthroughContextKeys } from '../../constants.walkthroughs.js';
@@ -56,6 +57,19 @@ export interface State extends WebviewState<'gitlens.views.home'> {
 	previewEnabled: boolean;
 	newInstall: boolean;
 	hostAppName: string;
+	agentSessions?: AgentSessionState[];
+}
+
+export interface AgentSessionState {
+	readonly id: string;
+	readonly name: string;
+	readonly status: AgentSessionStatus;
+	readonly statusDetail?: string;
+	readonly branch?: string;
+	readonly isLocal: boolean;
+	readonly hasPermissionRequest: boolean;
+	readonly subagentCount: number;
+	readonly workspacePath?: string;
 }
 
 export interface SubscriptionState {
@@ -327,6 +341,13 @@ export type OpenInTimelineParams =
 	| { type: 'branch'; repoPath: string; branchId: string }
 	| undefined;
 
+export interface DidChangeAgentSessionsParams {
+	sessions: AgentSessionState[];
+}
+export const DidChangeAgentSessions = new IpcNotification<DidChangeAgentSessionsParams>(
+	scope,
+	'agents/sessions/didChange',
+);
 export interface BranchRef {
 	repoPath: string;
 	branchId: string;

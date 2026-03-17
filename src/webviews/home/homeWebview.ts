@@ -93,6 +93,7 @@ import type { WebviewHost, WebviewProvider, WebviewShowingArgs } from '../webvie
 import type { WebviewShowOptions } from '../webviewsController.js';
 import type { HomeServices, HomeViewService, WalkthroughProgressState } from './homeService.js';
 import type {
+	AgentSessionState,
 	BranchAndTargetRefs,
 	BranchRef,
 	CollapseSectionParams,
@@ -115,7 +116,7 @@ import type {
 	State,
 	SubscriptionState,
 } from './protocol.js';
-import { DidChangeSubscription } from './protocol.js';
+import { DidChangeAgentSessions, DidChangeSubscription } from './protocol.js';
 import type { HomeWebviewShowingArgs } from './registration.js';
 
 interface RepositoryBranchData {
@@ -154,6 +155,9 @@ export class HomeWebviewProvider implements WebviewProvider<State, State, HomeWe
 			this.container.subscription.onDidChange(this.onSubscriptionChanged, this),
 			this.container.integrations.onDidChange(this.onIntegrationsChanged, this),
 			this.container.integrations.onDidChangeConnectionState(this.onIntegrationConnectionStateChanged, this),
+			...(this.container.agentStatus != null
+				? [this.container.agentStatus.onDidChange(this.onAgentSessionsChanged, this)]
+				: []),
 		);
 	}
 
@@ -364,6 +368,10 @@ export class HomeWebviewProvider implements WebviewProvider<State, State, HomeWe
 		for (const cb of [...this._rpcOverviewRepoChangedCallbacks.values()]) {
 			cb({ repoPath: repoPath });
 		}
+	}
+
+	private onAgentSessionsChanged(): void {
+		this.notifyDidChangeAgentSessions();
 	}
 
 	@command('gitlens.push:')
@@ -1208,6 +1216,29 @@ export class HomeWebviewProvider implements WebviewProvider<State, State, HomeWe
 			progress: this.container.walkthrough.progress,
 			state: state as Record<WalkthroughContextKeys, boolean>,
 		};
+	}
+
+	private notifyDidChangeAgentSessions(): void {
+		void this.host.notify(DidChangeAgentSessions, {
+			sessions: this.getAgentSessionsState(),
+		});
+	}
+
+	private getAgentSessionsState(): AgentSessionState[] {
+		const service = this.container.agentStatus;
+		if (service == null) return [];
+
+		return service.sessions.map(s => ({
+			id: s.id,
+			name: s.name,
+			status: s.status,
+			statusDetail: s.statusDetail,
+			branch: s.branch,
+			isLocal: s.isLocal,
+			hasPermissionRequest: s.pendingPermission != null,
+			subagentCount: s.subagents?.length ?? 0,
+			workspacePath: s.workspacePath,
+		}));
 	}
 
 	private async onIntegrationsChangedCore() {
