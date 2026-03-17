@@ -44,6 +44,7 @@ import '../../../shared/components/rich/pr-icon.js';
 import '../../../shared/components/actions/action-item.js';
 import '../../../shared/components/actions/action-nav.js';
 import '../../../shared/components/branch-icon.js';
+import './agent-status.js';
 import './merge-target-status.js';
 
 export const branchCardStyles = css`
@@ -976,11 +977,24 @@ export class GlBranchCard extends GlBranchCardBase {
 		return html`
 			<gl-card class="branch-item" focusable .indicator=${this.cardIndicator}>
 				<div class="branch-item__container">
-					${this.renderBranchItem(this.renderBranchActions())}${this.renderPrItem()}${this.renderIssuesItem()}
+					${this.renderAgentStatus()}${this.renderBranchItem(
+						this.renderBranchActions(),
+					)}${this.renderPrItem()}${this.renderIssuesItem()}
 				</div>
 				${this.renderCollapsedActions()}
 			</gl-card>
 		`;
+	}
+
+	private renderAgentStatus(): unknown {
+		const sessions = this._homeState.agentSessions;
+		if (sessions == null || sessions.length === 0) return nothing;
+
+		// Only show sessions that strictly match this branch (no null-branch fallback for inactive cards)
+		const relevant = sessions.filter(s => s.branch === this.branch.name);
+		if (relevant.length === 0) return nothing;
+
+		return html`<gl-agent-status .sessions=${relevant}></gl-agent-status>`;
 	}
 
 	protected getCollapsedActions(): TemplateResult[] {

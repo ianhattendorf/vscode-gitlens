@@ -191,6 +191,10 @@ export class Container {
 
 	private _agentStatusService: AgentStatusService | undefined;
 	private _agentStatusIndicator: AgentStatusIndicator | undefined;
+
+	get agentStatus(): AgentStatusService | undefined {
+		return this._agentStatusService;
+	}
 	private readonly _connection: ServerConnection;
 	private _disposables: Disposable[];
 	private _terminalLinks: GitTerminalLinkProvider | undefined;

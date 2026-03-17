@@ -104,6 +104,7 @@ import type { TimelineCommandArgs } from '../plus/timeline/registration.js';
 import type { WebviewHost, WebviewProvider, WebviewShowingArgs } from '../webviewProvider.js';
 import type { WebviewShowOptions } from '../webviewsController.js';
 import type {
+	AgentSessionState,
 	BranchAndTargetRefs,
 	BranchRef,
 	CreatePullRequestCommandArgs,
@@ -124,6 +125,7 @@ import type {
 import {
 	ChangeOverviewRepositoryCommand,
 	CollapseSectionCommand,
+	DidChangeAgentSessions,
 	DidChangeAiAllAccessBanner,
 	DidChangeIntegrationsConnections,
 	DidChangeLaunchpad,
@@ -202,6 +204,9 @@ export class HomeWebviewProvider implements WebviewProvider<State, State, HomeWe
 			this.container.launchpad.onDidChange(this.onLaunchpadChanged, this),
 			this.container.ai.onDidChangeModel(this.onAIModelChanged, this),
 			this.container.storage.onDidChange(this.onStorageChanged, this),
+			...(this.container.agentStatus != null
+				? [this.container.agentStatus.onDidChange(this.onAgentSessionsChanged, this)]
+				: []),
 		);
 	}
 
@@ -329,6 +334,10 @@ export class HomeWebviewProvider implements WebviewProvider<State, State, HomeWe
 
 	private onLaunchpadChanged() {
 		this.notifyDidChangeLaunchpad();
+	}
+
+	private onAgentSessionsChanged(): void {
+		this.notifyDidChangeAgentSessions();
 	}
 
 	@command('gitlens.push:')
@@ -920,6 +929,7 @@ export class HomeWebviewProvider implements WebviewProvider<State, State, HomeWe
 			mcpBannerCollapsed: this.getMcpBannerCollapsed(),
 			mcpCanAutoRegister: this.getMcpCanAutoRegister(),
 			hostAppName: env.appName,
+			agentSessions: this.getAgentSessionsState(),
 		};
 	}
 
@@ -1354,6 +1364,29 @@ export class HomeWebviewProvider implements WebviewProvider<State, State, HomeWe
 
 	private notifyDidChangeLaunchpad() {
 		void this.host.notify(DidChangeLaunchpad, undefined);
+	}
+
+	private notifyDidChangeAgentSessions(): void {
+		void this.host.notify(DidChangeAgentSessions, {
+			sessions: this.getAgentSessionsState(),
+		});
+	}
+
+	private getAgentSessionsState(): AgentSessionState[] {
+		const service = this.container.agentStatus;
+		if (service == null) return [];
+
+		return service.sessions.map(s => ({
+			id: s.id,
+			name: s.name,
+			status: s.status,
+			statusDetail: s.statusDetail,
+			branch: s.branch,
+			isLocal: s.isLocal,
+			hasPermissionRequest: s.pendingPermission != null,
+			subagentCount: s.subagents?.length ?? 0,
+			workspacePath: s.workspacePath,
+		}));
 	}
 
 	private async notifyDidChangeIntegrations() {

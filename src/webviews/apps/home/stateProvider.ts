@@ -1,6 +1,7 @@
 import { ContextProvider } from '@lit/context';
 import type { State } from '../../home/protocol.js';
 import {
+	DidChangeAgentSessions,
 	DidChangeAiAllAccessBanner,
 	DidChangeIntegrationsConnections,
 	DidChangeMcpBanner,
@@ -91,6 +92,12 @@ export class HomeStateProvider extends StateProviderBase<State['webviewId'], Sta
 
 				this.provider.setValue(this._state, true);
 				this.host.requestUpdate();
+				break;
+			case DidChangeAgentSessions.is(msg):
+				this._state.agentSessions = msg.params.sessions;
+				this._state.timestamp = Date.now();
+
+				this.provider.setValue(this._state, true);
 				break;
 		}
 	}
