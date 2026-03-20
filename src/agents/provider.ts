@@ -30,6 +30,7 @@ export interface AgentSession {
 	readonly status: AgentSessionStatus;
 	readonly statusDetail?: string;
 	readonly branch?: string;
+	readonly worktreeName?: string;
 	readonly pid?: number;
 	readonly lastActivity: Date;
 	readonly isSubagent: boolean;

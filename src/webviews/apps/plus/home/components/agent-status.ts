@@ -89,6 +89,15 @@ export class GlAgentStatus extends LitElement {
 				flex: none;
 				color: var(--vscode-descriptionForeground);
 			}
+
+			.context {
+				flex: none;
+				color: var(--vscode-descriptionForeground);
+				font-size: 0.9em;
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
 		`,
 	];
 
@@ -134,6 +143,17 @@ export class GlAgentStatus extends LitElement {
 		`;
 	}
 
+	private getSessionContext(session: AgentSessionState): string | undefined {
+		const parts: string[] = [];
+		if (session.branch != null) {
+			parts.push(session.branch);
+		}
+		if (session.worktreeName != null) {
+			parts.push(`worktree: ${session.worktreeName}`);
+		}
+		return parts.length > 0 ? parts.join(' · ') : undefined;
+	}
+
 	private renderSession(session: AgentSessionState): unknown {
 		const display = statusDisplay[session.status];
 		const isWarning = session.status === 'permission_requested';
@@ -148,6 +168,8 @@ export class GlAgentStatus extends LitElement {
 					? session.name
 					: `${session.name} ${display.label}`;
 
+		const context = this.getSessionContext(session);
+
 		return html`
 			<a class="status ${isWarning ? 'status--warning' : ''}" href=${href}>
 				<code-icon
@@ -156,6 +178,7 @@ export class GlAgentStatus extends LitElement {
 					modifier=${ifDefined(display.spin ? 'spin' : undefined)}
 				></code-icon>
 				<span class="label">${label}</span>
+				${context != null ? html`<span class="context">${context}</span>` : nothing}
 				${session.subagentCount > 0
 					? html`<span class="subagents">
 							<code-icon icon="organization"></code-icon>

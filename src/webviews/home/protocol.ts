@@ -64,6 +64,7 @@ export interface AgentSessionState {
 	readonly status: AgentSessionStatus;
 	readonly statusDetail?: string;
 	readonly branch?: string;
+	readonly worktreeName?: string;
 	readonly isLocal: boolean;
 	readonly hasPermissionRequest: boolean;
 	readonly subagentCount: number;
