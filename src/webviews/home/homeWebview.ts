@@ -1234,6 +1234,7 @@ export class HomeWebviewProvider implements WebviewProvider<State, State, HomeWe
 			status: s.status,
 			statusDetail: s.statusDetail,
 			branch: s.branch,
+			worktreeName: s.worktreeName,
 			isLocal: s.isLocal,
 			hasPermissionRequest: s.pendingPermission != null,
 			subagentCount: s.subagents?.length ?? 0,

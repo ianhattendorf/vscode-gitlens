@@ -1,6 +1,7 @@
+import { execFile } from 'child_process';
 import { readdir, readFile, unlink } from 'fs/promises';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { basename, join } from 'path';
 import { kill } from 'process';
 import type { Disposable } from 'vscode';
 import { EventEmitter } from 'vscode';
@@ -212,7 +213,13 @@ export class ClaudeCodeProvider implements AgentSessionProvider {
 
 		switch (event.event) {
 			case 'session-start': {
-				const index = this.ensureSession(event.sessionId, event.pid, event.matchedWorkspacePath, isLocal);
+				const index = this.ensureSession(
+					event.sessionId,
+					event.pid,
+					event.matchedWorkspacePath,
+					isLocal,
+					event.cwd,
+				);
 				// Reset to a clean 'waiting' state in case the session already
 				// existed (e.g. implicitly created by an earlier hook event)
 				this._sessions[index] = {
@@ -252,6 +259,7 @@ export class ClaudeCodeProvider implements AgentSessionProvider {
 					event.pid,
 					event.matchedWorkspacePath,
 					isLocal,
+					event.cwd,
 				);
 				break;
 
@@ -263,6 +271,7 @@ export class ClaudeCodeProvider implements AgentSessionProvider {
 					event.pid,
 					event.matchedWorkspacePath,
 					isLocal,
+					event.cwd,
 				);
 				break;
 
@@ -275,6 +284,7 @@ export class ClaudeCodeProvider implements AgentSessionProvider {
 					event.pid,
 					event.matchedWorkspacePath,
 					isLocal,
+					event.cwd,
 				);
 				break;
 
@@ -286,6 +296,7 @@ export class ClaudeCodeProvider implements AgentSessionProvider {
 					event.pid,
 					event.matchedWorkspacePath,
 					isLocal,
+					event.cwd,
 				);
 				break;
 
@@ -297,6 +308,7 @@ export class ClaudeCodeProvider implements AgentSessionProvider {
 					event.pid,
 					event.matchedWorkspacePath,
 					isLocal,
+					event.cwd,
 				);
 				break;
 
@@ -305,7 +317,13 @@ export class ClaudeCodeProvider implements AgentSessionProvider {
 				break;
 
 			case 'subagent-start': {
-				const parentIdx = this.ensureSession(event.sessionId, event.pid, event.matchedWorkspacePath, isLocal);
+				const parentIdx = this.ensureSession(
+					event.sessionId,
+					event.pid,
+					event.matchedWorkspacePath,
+					isLocal,
+					event.cwd,
+				);
 				const parent = this._sessions[parentIdx];
 				if (event.agentId) {
 					const subagent: AgentSession = {
@@ -327,7 +345,13 @@ export class ClaudeCodeProvider implements AgentSessionProvider {
 			}
 
 			case 'subagent-stop': {
-				const parentIdx = this.ensureSession(event.sessionId, event.pid, event.matchedWorkspacePath, isLocal);
+				const parentIdx = this.ensureSession(
+					event.sessionId,
+					event.pid,
+					event.matchedWorkspacePath,
+					isLocal,
+					event.cwd,
+				);
 				const parentSession = this._sessions[parentIdx];
 				if (parentSession.subagents != null && event.agentId) {
 					const filtered = parentSession.subagents.filter(s => s.id !== event.agentId);
@@ -421,8 +445,9 @@ export class ClaudeCodeProvider implements AgentSessionProvider {
 		pid?: number,
 		matchedWorkspacePath?: string,
 		isLocal?: boolean,
+		cwd?: string,
 	): void {
-		const index = this.ensureSession(sessionId, pid, matchedWorkspacePath, isLocal);
+		const index = this.ensureSession(sessionId, pid, matchedWorkspacePath, isLocal, cwd);
 
 		const prev = this._sessions[index];
 		if (prev.status === status && prev.statusDetail === statusDetail) return;
@@ -444,7 +469,13 @@ export class ClaudeCodeProvider implements AgentSessionProvider {
 	 * the `session-start` hook will have already fired, so we allow any
 	 * subsequent hook event to implicitly start the session.
 	 */
-	private ensureSession(sessionId: string, pid?: number, workspacePath?: string, isLocal?: boolean): number {
+	private ensureSession(
+		sessionId: string,
+		pid?: number,
+		workspacePath?: string,
+		isLocal?: boolean,
+		cwd?: string,
+	): number {
 		let index = this._sessions.findIndex(s => s.id === sessionId);
 		if (index < 0) {
 			index = this._sessions.length;
@@ -460,6 +491,11 @@ export class ClaudeCodeProvider implements AgentSessionProvider {
 				isLocal: isLocal ?? false,
 			});
 			this._onDidChangeSessions.fire();
+
+			// Resolve branch & worktree info asynchronously from the cwd
+			if (cwd != null) {
+				void this.resolveGitInfo(sessionId, cwd);
+			}
 		} else {
 			// Update fields that may have been missing or stale when the
 			// session was first created (e.g. restored from disk without a
@@ -482,8 +518,53 @@ export class ClaudeCodeProvider implements AgentSessionProvider {
 					isLocal: updatedIsLocal,
 				};
 			}
+
+			// Re-resolve git info if we now have a cwd but didn't before
+			if (cwd != null && existing.branch == null) {
+				void this.resolveGitInfo(sessionId, cwd);
+			}
 		}
 		return index;
+	}
+
+	private async resolveGitInfo(sessionId: string, cwd: string): Promise<void> {
+		try {
+			const [branch, worktreeName] = await Promise.all([
+				gitExec(cwd, 'rev-parse', '--abbrev-ref', 'HEAD'),
+				gitExec(cwd, 'rev-parse', '--show-toplevel').then(
+					toplevel => {
+						// If the toplevel is different from the commondir, this is a worktree
+						return gitExec(cwd, 'rev-parse', '--git-common-dir').then(commonDir => {
+							// In a worktree, common-dir points to the main repo's .git dir;
+							// in a normal repo, it equals --git-dir. Compare to detect worktree.
+							return gitExec(cwd, 'rev-parse', '--git-dir').then(gitDir => {
+								if (commonDir !== gitDir) {
+									return basename(toplevel);
+								}
+								return undefined;
+							});
+						});
+					},
+					() => undefined,
+				),
+			]);
+
+			const index = this._sessions.findIndex(s => s.id === sessionId);
+			if (index < 0) return;
+
+			const session = this._sessions[index];
+			const resolvedBranch = branch || undefined;
+			if (resolvedBranch !== session.branch || worktreeName !== session.worktreeName) {
+				this._sessions[index] = {
+					...session,
+					branch: resolvedBranch,
+					worktreeName: worktreeName,
+				};
+				this._onDidChangeSessions.fire();
+			}
+		} catch {
+			// Git not available or not a git repo — leave branch/worktree undefined
+		}
 	}
 
 	/**
@@ -711,4 +792,16 @@ function describeToolInput(toolName: string, toolInput: Record<string, unknown>)
 	}
 
 	return detail != null ? `${toolName}(${detail})` : toolName;
+}
+
+function gitExec(cwd: string, ...args: string[]): Promise<string> {
+	return new Promise<string>((resolve, reject) => {
+		execFile('git', args, { cwd: cwd, timeout: 5000 }, (error, stdout) => {
+			if (error != null) {
+				reject(error);
+				return;
+			}
+			resolve(stdout.trim());
+		});
+	});
 }
