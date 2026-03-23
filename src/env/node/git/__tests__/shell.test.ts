@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/require-await */
 import * as assert from 'assert';
+import { execPath } from 'process';
 import * as sinon from 'sinon';
 import { CancelledRunError, RunError } from '../shell.errors.js';
 import { run, runSpawn } from '../shell.js';
@@ -13,7 +14,7 @@ function bufferLiteral(bytes: readonly number[]): string {
 }
 
 suite('Shell Test Suite', () => {
-	const nodeExecutable = process.execPath;
+	const nodeExecutable = execPath;
 
 	suite('run()', () => {
 		test('returns stdout and skips decode for utf8 output', async () => {
