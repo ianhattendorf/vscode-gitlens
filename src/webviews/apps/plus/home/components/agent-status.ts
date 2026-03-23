@@ -132,7 +132,8 @@ export class GlAgentStatus extends LitElement {
 						<div class="sessions">${localSessions.map(s => this.renderSession(s))}</div>
 					</div>`
 				: nothing}
-			${[...remoteGroups].map(
+			${Array.from(
+				remoteGroups,
 				([label, sessions]) => html`
 					<div class="group">
 						<p class="group__label">${label}</p>

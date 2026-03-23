@@ -1,5 +1,5 @@
 import { execFile } from 'child_process';
-import { readdir, readFile, unlink } from 'fs/promises';
+import { readdir, readFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { basename, join } from 'path';
 import { kill } from 'process';
@@ -15,6 +15,7 @@ import type {
 import type { Container } from '../../../container.js';
 import { gate } from '../../../system/decorators/gate.js';
 import { Logger } from '../../../system/logger.js';
+import { runCLICommand } from '../gk/cli/utils.js';
 import { AgentIpcServer } from './agentIpcServer.js';
 
 interface AgentSessionEvent {
@@ -55,6 +56,15 @@ interface PermissionResponse {
 	updatedPermissions?: PermissionSuggestion[];
 }
 
+interface HookDecisionRequest {
+	hookEventName: string;
+	sessionId: string;
+	pid?: number;
+	toolName?: string;
+	toolInput?: Record<string, unknown>;
+	permissionSuggestions?: PermissionSuggestion[];
+}
+
 interface PendingPermissionEntry {
 	resolve(response: PermissionResponse): void;
 	reject(reason: Error): void;
@@ -63,7 +73,6 @@ interface PendingPermissionEntry {
 }
 
 const staleCheckIntervalMs = 60 * 1000; // 1 minute
-const sessionsDir = join(tmpdir(), 'gitkraken', 'gitlens', 'agents', 'sessions');
 const discoveryDir = join(tmpdir(), 'gitkraken', 'gitlens', 'agents');
 
 interface SessionFileData {
@@ -160,6 +169,9 @@ export class ClaudeCodeProvider implements AgentSessionProvider {
 				server.registerHandler('agents/permission', request =>
 					this.handlePermissionRequest(request as PermissionRequestEvent | undefined),
 				),
+				server.registerHandler('agents/hook', request =>
+					this.handleHookDecision(request as HookDecisionRequest | undefined),
+				),
 				server.registerHandler('agents/sessions/list', () =>
 					Promise.resolve(
 						this._sessions.map(s => ({
@@ -176,18 +188,18 @@ export class ClaudeCodeProvider implements AgentSessionProvider {
 
 			this._ipcServer = server;
 
-			// Restore sessions from disk after handlers are registered
-			await this.syncSessionsFromDisk();
+			// Restore sessions via gkcli after handlers are registered
+			await this.syncSessions();
 
 			// Query peers for sessions they know about (fire-and-forget)
 			void this.queryPeersForSessions();
 
-			// Start periodic sync to clean up stale files and remove phantom sessions
+			// Start periodic sync to discover new sessions and remove phantom ones
 			if (this._staleCheckTimer != null) {
 				clearInterval(this._staleCheckTimer);
 			}
 			this._staleCheckTimer = setInterval(() => {
-				void this.syncSessionsFromDisk();
+				void this.syncSessions();
 			}, staleCheckIntervalMs);
 		} catch (ex) {
 			Logger.error(ex, 'ClaudeCodeProvider.ensureIpcServer');
@@ -363,6 +375,31 @@ export class ClaudeCodeProvider implements AgentSessionProvider {
 				}
 				break;
 			}
+		}
+	}
+
+	/**
+	 * Generic hook decision handler. Dispatches by `hookEventName` to the
+	 * appropriate decision handler. Returns an empty response (no opinion)
+	 * for unknown event types — the Go CLI treats an empty body as "no opinion"
+	 * and the client closing the connection without responding has the same effect.
+	 */
+	private handleHookDecision(request: HookDecisionRequest | undefined): Promise<PermissionResponse | void> {
+		if (request == null) {
+			return Promise.resolve();
+		}
+
+		switch (request.hookEventName) {
+			case 'PermissionRequest':
+				return this.handlePermissionRequest({
+					sessionId: request.sessionId,
+					pid: request.pid,
+					toolName: request.toolName ?? '',
+					toolInput: request.toolInput ?? {},
+					permissionSuggestions: request.permissionSuggestions,
+				});
+			default:
+				return Promise.resolve();
 		}
 	}
 
@@ -568,35 +605,29 @@ export class ClaudeCodeProvider implements AgentSessionProvider {
 	}
 
 	/**
-	 * Reads session files from disk, cleaning up stale/malformed files,
-	 * adding newly discovered alive sessions to memory, and removing
-	 * in-memory sessions whose processes are no longer alive.
+	 * Queries gkcli for persisted session state, adding newly discovered
+	 * alive sessions to memory and removing in-memory sessions whose
+	 * processes are no longer alive.
 	 */
-	private async syncSessionsFromDisk(): Promise<void> {
-		let files: string[];
+	private async syncSessions(): Promise<void> {
+		let sessions: SessionFileData[];
 		try {
-			files = await readdir(sessionsDir);
+			const output = await runCLICommand(['ai', 'hook', 'list-sessions', '--json']);
+			sessions = JSON.parse(output) as SessionFileData[];
 		} catch {
-			return; // Directory doesn't exist yet
+			// CLI not available or command failed — only clean up stale in-memory sessions
+			const before = this._sessions.length;
+			this._sessions = this._sessions.filter(s => s.pid == null || isProcessAlive(s.pid));
+			if (this._sessions.length !== before) {
+				this._onDidChangeSessions.fire();
+			}
+			return;
 		}
 
 		let changed = false;
 
-		for (const file of files) {
-			if (!file.endsWith('.json')) continue;
-
-			let data: SessionFileData;
-			try {
-				const raw = await readFile(join(sessionsDir, file), 'utf8');
-				data = JSON.parse(raw) as SessionFileData;
-			} catch {
-				// Malformed file — remove it
-				void unlink(join(sessionsDir, file)).catch(() => {});
-				continue;
-			}
-
+		for (const data of sessions) {
 			if (!data.sessionId || !data.pid || !isProcessAlive(data.pid)) {
-				void unlink(join(sessionsDir, file)).catch(() => {});
 				continue;
 			}
 
@@ -798,7 +829,7 @@ function gitExec(cwd: string, ...args: string[]): Promise<string> {
 	return new Promise<string>((resolve, reject) => {
 		execFile('git', args, { cwd: cwd, timeout: 5000 }, (error, stdout) => {
 			if (error != null) {
-				reject(error);
+				reject(error as Error);
 				return;
 			}
 			resolve(stdout.trim());
