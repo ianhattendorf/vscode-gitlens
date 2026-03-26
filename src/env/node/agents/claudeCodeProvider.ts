@@ -662,6 +662,11 @@ export class ClaudeCodeProvider implements AgentSessionProvider {
 				subagents: subagents != null && subagents.length > 0 ? subagents : undefined,
 			});
 			changed = true;
+
+			// Resolve branch & worktree info from the session's cwd
+			if (data.cwd) {
+				void this.resolveGitInfo(data.sessionId, data.cwd);
+			}
 		}
 
 		// Remove in-memory sessions whose PIDs are no longer alive

@@ -23,6 +23,7 @@ import { homeBaseStyles, homeStyles } from './home.css.js';
 import { HomeStateProvider } from './stateProvider.js';
 import '../plus/shared/components/home-header.js';
 import '../plus/home/components/active-work.js';
+import '../plus/home/components/agent-status.js';
 import '../plus/home/components/launchpad.js';
 import '../plus/home/components/overview.js';
 import './components/feature-nav.js';
@@ -100,6 +101,7 @@ export class GlHomeApp extends GlAppHost<State> {
 							<gl-preview-banner></gl-preview-banner>
 							<gl-ai-all-access-banner></gl-ai-all-access-banner>
 							<gl-active-work></gl-active-work>
+							<gl-agent-status></gl-agent-status>
 							<gl-launchpad></gl-launchpad>
 							<gl-overview></gl-overview>
 						`,
