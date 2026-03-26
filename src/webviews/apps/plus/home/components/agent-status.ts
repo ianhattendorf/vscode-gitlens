@@ -1,10 +1,13 @@
+import { consume } from '@lit/context';
 import { css, html, LitElement, nothing } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { customElement, state } from 'lit/decorators.js';
 import { ifDefined } from 'lit/directives/if-defined.js';
 import type { AgentSessionStatus } from '../../../../../agents/provider.js';
 import { createCommandLink } from '../../../../../system/commands.js';
-import type { AgentSessionState } from '../../../../home/protocol.js';
+import type { AgentSessionState, State } from '../../../../home/protocol.js';
+import { stateContext } from '../../../home/context.js';
 import '../../../shared/components/code-icon.js';
+import './branch-section.js';
 
 const statusDisplay: Record<AgentSessionStatus, { icon: string; label: string; spin?: boolean }> = {
 	thinking: { icon: 'loading', label: 'thinking', spin: true },
@@ -22,28 +25,15 @@ export class GlAgentStatus extends LitElement {
 		css`
 			:host {
 				display: block;
+				margin-bottom: 2.4rem;
 			}
 
-			.header {
-				display: flex;
-				align-items: center;
-				gap: 0.6rem;
-				margin-block: 0;
-				color: var(--vscode-descriptionForeground);
-				font-size: 0.9em;
-				text-transform: uppercase;
-			}
-
-			.header__label {
-				margin-inline-start: 0.6rem;
-			}
-
-			.group {
+			.workspace-group {
 				margin-block-start: 0.4rem;
 			}
 
-			.group__label {
-				margin-block: 0;
+			.workspace-group__label {
+				margin-block: 0 0.2rem;
 				font-size: 0.9em;
 				font-weight: 600;
 				color: var(--vscode-descriptionForeground);
@@ -53,7 +43,6 @@ export class GlAgentStatus extends LitElement {
 				display: flex;
 				flex-direction: column;
 				gap: 0.2rem;
-				margin-block-start: 0.2rem;
 			}
 
 			.status {
@@ -101,46 +90,39 @@ export class GlAgentStatus extends LitElement {
 		`,
 	];
 
-	@property({ type: Array })
-	sessions: AgentSessionState[] = [];
+	@consume<State>({ context: stateContext, subscribe: true })
+	@state()
+	private _homeState!: State;
 
 	override render(): unknown {
-		if (this.sessions.length === 0) return nothing;
+		const sessions = this._homeState.agentSessions;
+		if (sessions == null || sessions.length === 0) return nothing;
 
-		const localSessions = this.sessions.filter(s => s.isLocal);
-		const remoteSessions = this.sessions.filter(s => !s.isLocal);
-
-		// Group remote sessions by workspace path basename
-		const remoteGroups = new Map<string, AgentSessionState[]>();
-		for (const session of remoteSessions) {
+		// Group all sessions by workspace path basename
+		const groups = new Map<string, AgentSessionState[]>();
+		for (const session of sessions) {
 			const label = session.workspacePath != null ? getBasename(session.workspacePath) : 'Unknown workspace';
-			let group = remoteGroups.get(label);
+			let group = groups.get(label);
 			if (group == null) {
 				group = [];
-				remoteGroups.set(label, group);
+				groups.set(label, group);
 			}
 			group.push(session);
 		}
 
-		const needsGroupLabels = localSessions.length > 0 && remoteGroups.size > 0;
-
 		return html`
-			<p class="header"><code-icon icon="hubot"></code-icon><span class="header__label">AI AGENTS</span></p>
-			${localSessions.length > 0
-				? html`<div class="group">
-						${needsGroupLabels ? html`<p class="group__label">This workspace</p>` : nothing}
-						<div class="sessions">${localSessions.map(s => this.renderSession(s))}</div>
-					</div>`
-				: nothing}
-			${Array.from(
-				remoteGroups,
-				([label, sessions]) => html`
-					<div class="group">
-						<p class="group__label">${label}</p>
-						<div class="sessions">${sessions.map(s => this.renderSession(s))}</div>
-					</div>
-				`,
-			)}
+			<gl-section>
+				<span slot="heading">AI Agents</span>
+				${Array.from(
+					groups,
+					([label, sessions]) => html`
+						<div class="workspace-group">
+							<p class="workspace-group__label">${label}</p>
+							<div class="sessions">${sessions.map(s => this.renderSession(s))}</div>
+						</div>
+					`,
+				)}
+			</gl-section>
 		`;
 	}
 

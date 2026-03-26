@@ -42,7 +42,6 @@ import '../../../shared/components/repo-button-group.js';
 import '../../../shared/components/rich/issue-icon.js';
 import '../../../shared/components/rich/pr-icon.js';
 import '../../shared/components/merge-rebase-status.js';
-import './agent-status.js';
 
 export const activeWorkTagName = 'gl-active-work';
 
@@ -315,22 +314,10 @@ export class GlActiveBranchCard extends GlBranchCardBase {
 
 	override render(): unknown {
 		return html`
-			${this.renderBranchIndicator()}${this.renderAgentStatus()}${this.renderIssuesItem()}${this.renderBranchItem(
+			${this.renderBranchIndicator()}${this.renderIssuesItem()}${this.renderBranchItem(
 				html`${this.renderBranchStateActions()}${this.renderBranchActions()}`,
 			)}${this.renderPrItem()}
 		`;
-	}
-
-	private renderAgentStatus(): unknown {
-		const sessions = this._homeState.agentSessions;
-		if (sessions == null || sessions.length === 0) return nothing;
-
-		// Show sessions that match this branch, or sessions with no branch info
-		const branchName = this.branch.name;
-		const relevant = sessions.filter(s => s.branch == null || s.branch === branchName);
-		if (relevant.length === 0) return nothing;
-
-		return html`<gl-agent-status .sessions=${relevant}></gl-agent-status>`;
 	}
 
 	private renderActionsMenu() {

@@ -41,6 +41,7 @@ import type { HomeRootState } from './state.js';
 import { createHomeState, homeStateContext } from './state.js';
 import '../plus/shared/components/home-header.js';
 import '../plus/home/components/active-work.js';
+import '../plus/home/components/agent-status.js';
 import '../plus/home/components/launchpad.js';
 import '../plus/home/components/overview.js';
 import '../shared/components/skeleton-loader.js';
@@ -462,6 +463,7 @@ export class GlHomeApp extends SignalWatcherWebviewApp {
 
 		return html`
 			<gl-active-work></gl-active-work>
+			<gl-agent-status></gl-agent-status>
 			<gl-launchpad></gl-launchpad>
 			<gl-overview></gl-overview>
 		`;
