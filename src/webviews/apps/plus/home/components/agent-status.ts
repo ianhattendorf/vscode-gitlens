@@ -1,11 +1,13 @@
 import { consume } from '@lit/context';
+import { SignalWatcher } from '@lit-labs/signals';
 import { css, html, LitElement, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { ifDefined } from 'lit/directives/if-defined.js';
 import type { AgentSessionStatus } from '../../../../../agents/provider.js';
 import { createCommandLink } from '../../../../../system/commands.js';
-import type { AgentSessionState, State } from '../../../../home/protocol.js';
-import { stateContext } from '../../../home/context.js';
+import type { AgentSessionState } from '../../../../home/protocol.js';
+import type { HomeState } from '../../../home/state.js';
+import { homeStateContext } from '../../../home/state.js';
 import '../../../shared/components/code-icon.js';
 import './branch-section.js';
 
@@ -20,7 +22,7 @@ const statusDisplay: Record<AgentSessionStatus, { icon: string; label: string; s
 };
 
 @customElement('gl-agent-status')
-export class GlAgentStatus extends LitElement {
+export class GlAgentStatus extends SignalWatcher(LitElement) {
 	static override styles = [
 		css`
 			:host {
@@ -90,12 +92,12 @@ export class GlAgentStatus extends LitElement {
 		`,
 	];
 
-	@consume<State>({ context: stateContext, subscribe: true })
+	@consume({ context: homeStateContext })
 	@state()
-	private _homeState!: State;
+	private _homeState!: HomeState;
 
 	override render(): unknown {
-		const sessions = this._homeState.agentSessions;
+		const sessions = this._homeState.agentSessions.get();
 		if (sessions == null || sessions.length === 0) return nothing;
 
 		// Group all sessions by workspace path basename

@@ -342,13 +342,6 @@ export type OpenInTimelineParams =
 	| { type: 'branch'; repoPath: string; branchId: string }
 	| undefined;
 
-export interface DidChangeAgentSessionsParams {
-	sessions: AgentSessionState[];
-}
-export const DidChangeAgentSessions = new IpcNotification<DidChangeAgentSessionsParams>(
-	scope,
-	'agents/sessions/didChange',
-);
 export interface BranchRef {
 	repoPath: string;
 	branchId: string;

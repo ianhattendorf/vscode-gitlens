@@ -116,7 +116,7 @@ import type {
 	State,
 	SubscriptionState,
 } from './protocol.js';
-import { DidChangeAgentSessions, DidChangeSubscription } from './protocol.js';
+import { DidChangeSubscription } from './protocol.js';
 import type { HomeWebviewShowingArgs } from './registration.js';
 
 interface RepositoryBranchData {
@@ -155,9 +155,6 @@ export class HomeWebviewProvider implements WebviewProvider<State, State, HomeWe
 			this.container.subscription.onDidChange(this.onSubscriptionChanged, this),
 			this.container.integrations.onDidChange(this.onIntegrationsChanged, this),
 			this.container.integrations.onDidChangeConnectionState(this.onIntegrationConnectionStateChanged, this),
-			...(this.container.agentStatus != null
-				? [this.container.agentStatus.onDidChange(this.onAgentSessionsChanged, this)]
-				: []),
 		);
 	}
 
@@ -241,6 +238,22 @@ export class HomeWebviewProvider implements WebviewProvider<State, State, HomeWe
 				'focusAccount',
 				'signal',
 				this._rpcFocusAccountCallbacks,
+				undefined,
+				tracker,
+			),
+
+			// --- Agent Sessions ---
+			getAgentSessions: () => Promise.resolve(this.getAgentSessionsState()),
+			onAgentSessionsChanged: createEventSubscription<AgentSessionState[]>(
+				buffer,
+				'agentSessions',
+				'save-last',
+				buffered =>
+					this.container.agentStatus != null
+						? this.container.agentStatus.onDidChange(() => {
+								buffered(this.getAgentSessionsState());
+							})
+						: { dispose: () => {} },
 				undefined,
 				tracker,
 			),
@@ -368,10 +381,6 @@ export class HomeWebviewProvider implements WebviewProvider<State, State, HomeWe
 		for (const cb of [...this._rpcOverviewRepoChangedCallbacks.values()]) {
 			cb({ repoPath: repoPath });
 		}
-	}
-
-	private onAgentSessionsChanged(): void {
-		this.notifyDidChangeAgentSessions();
 	}
 
 	@command('gitlens.push:')
@@ -1216,12 +1225,6 @@ export class HomeWebviewProvider implements WebviewProvider<State, State, HomeWe
 			progress: this.container.walkthrough.progress,
 			state: state as Record<WalkthroughContextKeys, boolean>,
 		};
-	}
-
-	private notifyDidChangeAgentSessions(): void {
-		void this.host.notify(DidChangeAgentSessions, {
-			sessions: this.getAgentSessionsState(),
-		});
 	}
 
 	private getAgentSessionsState(): AgentSessionState[] {
